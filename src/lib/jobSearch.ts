@@ -7,6 +7,7 @@
 
 import { AuthenticationRequiredError } from "@/lib/auth";
 import type { JobOpportunity } from "@/lib/jobs/domain";
+import { DEFAULT_SEARCH_REGION } from "@/lib/jobs/search-regions";
 import {
   JobProviderError,
   JobProviderRateLimitError,
@@ -132,7 +133,7 @@ export async function runJobSearch(
   try {
     await service.saveMyJobPreferences({
       keywords: values.keywords,
-      location: values.location || undefined,
+      location: values.location,
       workplaceTypes: values.workplaceTypes,
       employmentTypes: values.employmentTypes,
       experienceLevels: values.experienceLevels,
@@ -161,7 +162,7 @@ export async function loadJobSearchPage(
     if (saved) {
       return {
         hasSavedPreferences: true,
-        initialValues: readJobSearchForm({ ...saved, location: saved.location ?? "" }),
+        initialValues: readJobSearchForm({ ...saved, location: saved.location?.trim() || DEFAULT_SEARCH_REGION }),
       };
     }
   } catch {
@@ -176,7 +177,7 @@ export async function loadJobSearchPage(
       initialValues: readJobSearchForm({
         ...EMPTY_JOB_SEARCH_FORM,
         keywords: context.keywords ?? context.targetRole ?? "",
-        location: context.location ?? "",
+        location: context.location?.trim() || DEFAULT_SEARCH_REGION,
         workplaceTypes: context.workplaceTypes,
         employmentTypes: context.employmentTypes,
         experienceLevels: context.experienceLevels,
