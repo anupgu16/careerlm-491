@@ -23,7 +23,7 @@ import { readJobSearchForm, validateJobSearchForm } from "./jobSearchForm";
 
 const FORM = {
   keywords: "Software Engineer",
-  location: "Remote",
+  location: "canada",
   workplaceTypes: ["remote"],
   employmentTypes: ["full-time"],
   experienceLevels: ["entry"],
@@ -71,16 +71,17 @@ describe("readJobSearchForm and validateJobSearchForm", () => {
   it.each([
     ["missing keywords", { keywords: "   " }, "keywords"],
     ["keywords over 200 characters", { keywords: "a".repeat(201) }, "keywords"],
-    ["location over 200 characters", { location: "b".repeat(201) }, "location"],
+    ["unsupported city", { location: "Toronto, Canada" }, "location"],
+    ["missing region", { location: "" }, "location"],
   ])("rejects %s", (_label, change, field) => {
     const errors = validateJobSearchForm(readJobSearchForm({ ...FORM, ...change }));
 
     expect(errors[field as "keywords" | "location"]).toBeTruthy();
   });
 
-  it("accepts keywords and location at exactly 200 characters", () => {
+  it("accepts keywords at exactly 200 characters with a supported region", () => {
     const errors = validateJobSearchForm(
-      readJobSearchForm({ ...FORM, keywords: "a".repeat(200), location: "b".repeat(200) }),
+      readJobSearchForm({ ...FORM, keywords: "a".repeat(200) }),
     );
 
     expect(errors).toEqual({});
@@ -97,13 +98,14 @@ describe("runJobSearch", () => {
     expect(result).toEqual({ ok: true, jobs: [FULL_JOB, MINIMAL_JOB] });
     expect(await service.getMyJobPreferences()).toMatchObject({
       keywords: "Software Engineer",
-      location: "Remote",
+      location: "canada",
       workplaceTypes: ["remote"],
       useResumeForMatching: true,
     });
     expect(searchJobs).toHaveBeenCalledTimes(1);
     expect(searchJobs.mock.calls[0][0]).toMatchObject({
       keywords: "Software Engineer",
+      location: "canada",
       limit: JOB_RESULTS_LIMIT,
     });
   });
@@ -183,7 +185,33 @@ describe("loadJobSearchPage", () => {
     const page = await loadJobSearchPage(service);
 
     expect(page.hasSavedPreferences).toBe(true);
-    expect(page.initialValues).toMatchObject({ keywords: "Software Engineer", location: "Remote" });
+    expect(page.initialValues).toMatchObject({ keywords: "Software Engineer", location: "canada" });
+  });
+
+  it("keeps an unsupported saved city until the user chooses and saves a region", async () => {
+    const { provider, searchJobs } = fakeProvider([]);
+    const service = serviceFor("test-user-a", provider);
+    const legacy = { ...readJobSearchForm(FORM), location: "Toronto, Canada" };
+    await service.saveMyJobPreferences(legacy);
+
+    const { initialValues } = await loadJobSearchPage(service);
+    expect(initialValues).toEqual({ ...legacy, location: "" });
+    expect(await runJobSearch(service, legacy)).toMatchObject({
+      kind: "validation", fieldErrors: { location: "Select a search region." },
+    });
+    expect(searchJobs).not.toHaveBeenCalled();
+    expect(await service.getMyJobPreferences()).toMatchObject({ location: "Toronto, Canada" });
+
+    expect(await runJobSearch(service, { ...initialValues, location: "europe" })).toMatchObject({ ok: true });
+    expect((await loadJobSearchPage(service)).initialValues.location).toBe("europe");
+  });
+
+  it("recognizes the display name in older preferences", async () => {
+    const { provider } = fakeProvider([]);
+    const service = serviceFor("test-user-a", provider);
+    await service.saveMyJobPreferences({ ...readJobSearchForm(FORM), location: "Asia Pacific" });
+
+    expect((await loadJobSearchPage(service)).initialValues.location).toBe("apac");
   });
 
   it("suggests the questionnaire target role when nothing is saved", async () => {
@@ -200,7 +228,7 @@ describe("loadJobSearchPage", () => {
     const page = await loadJobSearchPage(service);
 
     expect(page.hasSavedPreferences).toBe(false);
-    expect(page.initialValues.keywords).toBe("Data Analyst");
+    expect(page.initialValues).toMatchObject({ keywords: "Data Analyst", location: "usa" });
   });
 
   it("falls back to an empty form when loading fails", async () => {

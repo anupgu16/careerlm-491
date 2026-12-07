@@ -49,6 +49,32 @@ describe("JobSearch form", () => {
     expect(onSearch).not.toHaveBeenCalled();
   });
 
+  it("shows the four search regions with United States selected by default", () => {
+    renderSearch();
+
+    const region = screen.getByRole("combobox", { name: "Search region" });
+    expect(region).toHaveDisplayValue("United States");
+    expect(within(region).getAllByRole("option").map(option => option.textContent)).toEqual([
+      "United States", "Canada", "Europe", "Asia Pacific",
+    ]);
+  });
+
+  it("requires a new choice if a saved location has no matching region", async () => {
+    const { onSearch } = renderSearch(undefined, { ...PREFILLED, location: "" }, true);
+    const region = screen.getByRole("combobox", { name: "Search region" });
+    const submit = screen.getByRole("button", { name: "Search jobs" });
+
+    expect(region).toHaveDisplayValue("Select a search region");
+    await userEvent.click(submit);
+    expect(region).toHaveFocus();
+    expect(region).toHaveAccessibleDescription("Select a search region.");
+    expect(onSearch).not.toHaveBeenCalled();
+
+    await userEvent.selectOptions(region, "apac");
+    await userEvent.click(submit);
+    expect(onSearch).toHaveBeenCalledWith({ ...PREFILLED, location: "apac" });
+  });
+
   it("says when the values came from saved preferences", () => {
     renderSearch(undefined, PREFILLED, true);
 
@@ -81,7 +107,7 @@ describe("JobSearch form", () => {
 
     await userEvent.clear(keywords);
     await userEvent.type(keywords, "Frontend Developer");
-    await userEvent.type(screen.getByLabelText(/Location/), "Los Angeles");
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Search region" }), "canada");
     await userEvent.click(screen.getByRole("checkbox", { name: "Remote" }));
     await userEvent.click(screen.getByRole("checkbox", { name: "Internship" }));
     await userEvent.click(screen.getByRole("checkbox", { name: "Entry level" }));
@@ -90,7 +116,7 @@ describe("JobSearch form", () => {
 
     expect(onSearch).toHaveBeenCalledWith({
       keywords: "Frontend Developer",
-      location: "Los Angeles",
+      location: "canada",
       workplaceTypes: ["remote"],
       employmentTypes: ["internship"],
       experienceLevels: ["entry"],
@@ -236,14 +262,14 @@ describe("JobSearch results states", () => {
       title: "Check your search",
       message: "Some fields need attention.",
       retryable: false,
-      fieldErrors: { location: "Location must be 200 characters or fewer." },
+      fieldErrors: { location: "Select a search region." },
     })));
 
     await userEvent.click(screen.getByRole("button", { name: "Search jobs" }));
 
-    const location = screen.getByLabelText(/Location/);
+    const location = screen.getByRole("combobox", { name: "Search region" });
     expect(location).toHaveAttribute("aria-invalid", "true");
-    expect(location).toHaveAccessibleDescription("Location must be 200 characters or fewer.");
+    expect(location).toHaveAccessibleDescription("Select a search region.");
     expect(location).toHaveFocus();
   });
 });

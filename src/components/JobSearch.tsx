@@ -13,12 +13,12 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import ErrorState from "@/components/ErrorState";
 import JobCard from "@/components/JobCard";
 import type { JobOpportunity } from "@/lib/jobs/domain";
+import { SEARCH_REGIONS } from "@/lib/jobs/search-regions";
 import type { JobSearchResult } from "@/lib/jobSearch";
 import {
   EMPLOYMENT_OPTIONS,
   EXPERIENCE_OPTIONS,
   MAX_KEYWORDS_LENGTH,
-  MAX_LOCATION_LENGTH,
   WORKPLACE_OPTIONS,
   validateJobSearchForm,
   type JobSearchFieldErrors,
@@ -96,7 +96,7 @@ export default function JobSearch({ initialValues, hasSavedPreferences, onSearch
   const [lastSearch, setLastSearch] = useState<JobSearchFormValues | null>(null);
 
   const keywordsRef = useRef<HTMLInputElement>(null);
-  const locationRef = useRef<HTMLInputElement>(null);
+  const locationRef = useRef<HTMLSelectElement>(null);
   const resultsHeadingRef = useRef<HTMLHeadingElement>(null);
   const loading = status.kind === "loading";
 
@@ -223,14 +223,13 @@ export default function JobSearch({ initialValues, hasSavedPreferences, onSearch
 
           <div>
             <label htmlFor="job-location" className="text-sm font-medium text-slate-700">
-              Location <span className="font-normal text-slate-500">(optional)</span>
+              Search region
             </label>
-            <input
+            <select
               id="job-location"
               ref={locationRef}
-              type="text"
               value={values.location}
-              maxLength={MAX_LOCATION_LENGTH}
+              required
               onChange={(event) => {
                 setValues({ ...values, location: event.target.value });
                 if (fieldErrors.location) setFieldErrors({ ...fieldErrors, location: undefined });
@@ -238,7 +237,12 @@ export default function JobSearch({ initialValues, hasSavedPreferences, onSearch
               aria-invalid={fieldErrors.location ? true : undefined}
               aria-describedby={fieldErrors.location ? "location-error" : undefined}
               className={inputClass(Boolean(fieldErrors.location))}
-            />
+            >
+              {!values.location && <option value="" disabled>Select a search region</option>}
+              {SEARCH_REGIONS.map(({ value, label }) => (
+                <option key={value} value={value}>{label}</option>
+              ))}
+            </select>
             {fieldErrors.location ? (
               <p id="location-error" className="mt-1 text-sm text-red-700">
                 {fieldErrors.location}
@@ -374,7 +378,7 @@ export default function JobSearch({ initialValues, hasSavedPreferences, onSearch
               No jobs found
             </h2>
             <p className="mt-2 text-slate-600">
-              Try different keywords, a broader location, or fewer filters.
+              Try different keywords, a different search region, or fewer filters.
             </p>
           </div>
         ) : null}
