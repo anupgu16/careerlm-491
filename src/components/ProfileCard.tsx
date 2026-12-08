@@ -1,120 +1,137 @@
-import Link from "next/link";
-import type { RoadmapProgress } from "@/lib/roadmapProgress";
+import type {
+  ReactNode,
+} from "react";
 
-interface ProgressCardProps {
-  /** null means the user has no roadmap yet. */
-  progress: RoadmapProgress | null;
+import type {
+  ExperienceLevel,
+} from "@/lib/persistence";
+
+import type {
+  DashboardProfile,
+} from "@/types/profile";
+
+interface ProfileCardProps {
+  profile:
+    DashboardProfile;
+
+  children?: ReactNode;
 }
 
-/**
- * Presentation-only roadmap progress summary.
- *
- * Displays supplied progress values, remaining milestones,
- * progress feedback, and roadmap navigation.
- */
-export default function ProgressCard({ progress }: ProgressCardProps) {
-  const hasRoadmap = progress !== null && progress.totalMilestones > 0;
+const experienceLabels:
+  Record<
+    ExperienceLevel,
+    string
+  > = {
+    beginner:
+      "Beginner",
 
-  // Keep the bar inside 0–100.
-  const percent = hasRoadmap
-    ? Math.min(100, Math.max(0, progress.progressPercentage))
-    : 0;
+    intermediate:
+      "Intermediate",
 
-  // Sprint 6: Calculate the number of remaining milestones.
-  const remainingMilestones = hasRoadmap
-    ? Math.max(
-      0,
-      progress.totalMilestones - progress.completedMilestones
-    )
-    : 0;
+    advanced:
+      "Advanced",
+  };
 
-  // Sprint 6: Provide feedback based on roadmap progress.
-  let progressMessage = "";
+const NOT_SET =
+  "Not set yet";
 
-  if (hasRoadmap) {
-    if (remainingMilestones === 0) {
-      progressMessage = "Congratulations! You have completed your roadmap.";
-    } else if (progress.completedMilestones === 0) {
-      progressMessage = "Start your journey by completing your first milestone.";
-    } else {
-      progressMessage = "Keep going! You're making progress toward your career goal.";
-    }
-  }
+export default function ProfileCard({
+  profile,
+  children,
+}: ProfileCardProps) {
+  const name =
+    profile.name?.trim() ||
+    undefined;
+
+  const targetRole =
+    profile.targetRole?.trim() ||
+    undefined;
+
+  const experience =
+    profile.experienceLevel
+      ? experienceLabels[
+          profile
+            .experienceLevel
+        ]
+      : undefined;
+
+  const hasAnyDetail =
+    Boolean(
+      name ||
+        targetRole ||
+        experience
+    );
 
   return (
     <section
-      aria-labelledby="progress-heading"
+      aria-labelledby="profile-heading"
       className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm"
     >
       <h2
-        id="progress-heading"
+        id="profile-heading"
         className="text-lg font-semibold text-slate-900"
       >
-        Roadmap progress
+        Profile
       </h2>
 
-      {hasRoadmap ? (
-        <>
-          <p className="mt-4 text-3xl font-bold text-slate-900">
-            {percent}%
-          </p>
+      {hasAnyDetail ? (
+        <dl className="mt-4 space-y-3">
+          <ProfileRow
+            label="Name"
+            value={name}
+          />
 
-          <p className="mt-1 text-slate-600">
-            {progress.completedMilestones} of {progress.totalMilestones}{" "}
-            milestones completed
-          </p>
+          <ProfileRow
+            label="Target role"
+            value={
+              targetRole
+            }
+          />
 
-          <div
-            role="progressbar"
-            aria-label="Roadmap progress"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={percent}
-            className="mt-4 h-3 overflow-hidden rounded-full bg-slate-200"
-          >
-            <div
-              className="h-full rounded-full bg-teal-600"
-              style={{ width: `${percent}%` }}
-            />
-          </div>
-
-          {/* Sprint 6: Remaining milestone information */}
-          <p className="mt-3 text-sm font-medium text-slate-700">
-            {remainingMilestones}{" "}
-            {remainingMilestones === 1 ? "milestone" : "milestones"}{" "}
-            remaining
-          </p>
-
-          {/* Sprint 6: Progress feedback */}
-          <p className="mt-2 text-sm text-slate-600">
-            {progressMessage}
-          </p>
-
-          {/* Sprint 6: Direct roadmap navigation */}
-          <Link
-            href="/roadmap"
-            className="mt-4 inline-flex items-center rounded-md bg-teal-600 px-5 py-2.5 font-medium text-white transition-colors hover:bg-teal-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600"
-          >
-            {remainingMilestones === 0
-              ? "View completed roadmap"
-              : "Continue roadmap"}
-          </Link>
-        </>
+          <ProfileRow
+            label="Experience level"
+            value={
+              experience
+            }
+          />
+        </dl>
       ) : (
-        <>
-          <p className="mt-2 text-slate-600">
-            You haven&rsquo;t generated a roadmap yet. Answer a few questions
-            to get your personalized plan.
-          </p>
-
-          <Link
-            href="/onboarding"
-            className="mt-4 inline-flex items-center rounded-md bg-teal-600 px-5 py-2.5 font-medium text-white transition-colors hover:bg-teal-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600"
-          >
-            Start onboarding
-          </Link>
-        </>
+        <p className="mt-2 text-slate-600">
+          No profile details
+          yet. Complete
+          onboarding to add
+          your target role and
+          experience level.
+        </p>
       )}
+
+      {children}
     </section>
+  );
+}
+
+function ProfileRow({
+  label,
+  value,
+}: {
+  label: string;
+  value?: string;
+}) {
+  return (
+    <div>
+      <dt className="text-sm font-medium text-slate-500">
+        {label}
+      </dt>
+
+      <dd
+        className={`break-words ${
+          value
+            ? "text-slate-900"
+            : "italic text-slate-400"
+        }`}
+      >
+        {value ?? NOT_SET}
+      </dd>
+    </div>
   );
 }
