@@ -30,9 +30,10 @@ function renderSearch(
   ),
   initialValues: JobSearchFormValues = PREFILLED,
   hasSavedPreferences = false,
+  onReset = vi.fn<() => Promise<void>>(async () => {}),
 ) {
   render(
-    <JobSearch initialValues={initialValues} hasSavedPreferences={hasSavedPreferences} onSearch={onSearch} />,
+    <JobSearch initialValues={initialValues} hasSavedPreferences={hasSavedPreferences} onSearch={onSearch} onReset={onReset} />,
   );
   return { onSearch, keywords: screen.getByLabelText("Job title or keywords") };
 }
@@ -64,7 +65,7 @@ describe("JobSearch form", () => {
     const region = screen.getByRole("combobox", { name: "Search region" });
     const submit = screen.getByRole("button", { name: "Search jobs" });
 
-    expect(region).toHaveDisplayValue("Select a search region");
+    expect(region).toHaveDisplayValue("Choose a region");
     await userEvent.click(submit);
     expect(region).toHaveFocus();
     expect(region).toHaveAccessibleDescription("Select a search region.");
@@ -79,6 +80,49 @@ describe("JobSearch form", () => {
     renderSearch(undefined, PREFILLED, true);
 
     expect(screen.getByText("Loaded from your saved preferences.")).toBeInTheDocument();
+  });
+
+  it("resets all filters and completed results without submitting a new search", async () => {
+    const onReset = vi.fn(async () => {});
+    const { keywords, onSearch } = renderSearch(undefined, {
+      ...PREFILLED, location: "canada", workplaceTypes: ["remote"], employmentTypes: ["full-time"],
+      experienceLevels: ["senior"], useResumeForMatching: true, usePortfolioForMatching: true,
+    }, true, onReset);
+    const submit = screen.getByRole("button", { name: "Search jobs" });
+    await userEvent.click(submit);
+    expect(await screen.findByRole("heading", { name: "2 jobs found" })).toBeVisible();
+
+    await userEvent.click(screen.getByRole("button", { name: "Reset search preferences" }));
+    expect(await screen.findByDisplayValue("Choose a region")).toBeVisible();
+    expect(screen.queryByText("Your search preferences have been reset.")).not.toBeInTheDocument();
+    expect(onReset).toHaveBeenCalledTimes(1);
+    expect(keywords).toHaveValue("");
+    const region = screen.getByRole("combobox", { name: "Search region" });
+    expect(region).toHaveDisplayValue("Choose a region");
+    for (const checkbox of screen.getAllByRole("checkbox")) expect(checkbox).not.toBeChecked();
+    expect(screen.queryByRole("article")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Ready when you are" })).toBeVisible();
+
+    await userEvent.type(keywords, "Developer");
+    await userEvent.click(submit);
+    expect(region).toHaveFocus();
+    expect(onSearch).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the form and results after a failed reset and lets the user retry", async () => {
+    const onReset = vi.fn<() => Promise<void>>()
+      .mockRejectedValueOnce(new Error("write failed")).mockResolvedValueOnce(undefined);
+    const { keywords } = renderSearch(undefined, PREFILLED, true, onReset);
+    await userEvent.click(screen.getByRole("button", { name: "Search jobs" }));
+    const reset = screen.getByRole("button", { name: "Reset search preferences" });
+    await userEvent.click(reset);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/try again/i);
+    expect(keywords).toHaveValue(PREFILLED.keywords);
+    expect(screen.getAllByRole("article")).toHaveLength(2);
+
+    await userEvent.click(reset);
+    expect(await screen.findByDisplayValue("Choose a region")).toBeVisible();
+    expect(onReset).toHaveBeenCalledTimes(2);
   });
 
   it("groups each filter under a labeled fieldset", () => {

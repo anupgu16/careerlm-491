@@ -19,6 +19,7 @@ import {
   EMPLOYMENT_OPTIONS,
   EXPERIENCE_OPTIONS,
   MAX_KEYWORDS_LENGTH,
+  RESET_JOB_SEARCH_FORM,
   WORKPLACE_OPTIONS,
   validateJobSearchForm,
   type JobSearchFieldErrors,
@@ -28,6 +29,7 @@ import {
 interface JobSearchProps {
   initialValues: JobSearchFormValues;
   hasSavedPreferences: boolean;
+  onReset: () => Promise<void>;
   onSearch: (values: JobSearchFormValues) => Promise<JobSearchResult>;
 }
 
@@ -88,12 +90,15 @@ function CheckboxGroup<T extends string>({
   );
 }
 
-export default function JobSearch({ initialValues, hasSavedPreferences, onSearch }: JobSearchProps) {
+export default function JobSearch({ initialValues, hasSavedPreferences, onSearch, onReset }: JobSearchProps) {
   const router = useRouter();
   const [values, setValues] = useState<JobSearchFormValues>(initialValues);
   const [fieldErrors, setFieldErrors] = useState<JobSearchFieldErrors>({});
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   const [lastSearch, setLastSearch] = useState<JobSearchFormValues | null>(null);
+
+  const [resetStatus, setResetStatus] = useState<"idle" | "pending" | "error">("idle");
+  const resetting = resetStatus === "pending";
 
   const keywordsRef = useRef<HTMLInputElement>(null);
   const locationRef = useRef<HTMLSelectElement>(null);
@@ -117,10 +122,11 @@ export default function JobSearch({ initialValues, hasSavedPreferences, onSearch
   }
 
   async function search(searchValues: JobSearchFormValues) {
-    if (loading) {
+    if (loading || resetting) {
       return;
     }
 
+    setResetStatus("idle");
     setStatus({ kind: "loading" });
     setLastSearch(searchValues);
 
@@ -152,6 +158,23 @@ export default function JobSearch({ initialValues, hasSavedPreferences, onSearch
         },
       });
     }
+  }
+
+  async function resetPreferences() {
+    if (loading || resetting) return;
+    setResetStatus("pending");
+    try {
+      await onReset();
+    } catch {
+      setResetStatus("error");
+      return;
+    }
+
+    setValues(RESET_JOB_SEARCH_FORM);
+    setFieldErrors({});
+    setLastSearch(null);
+    setStatus({ kind: "idle" });
+    setResetStatus("idle");
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -191,7 +214,7 @@ export default function JobSearch({ initialValues, hasSavedPreferences, onSearch
             : "Suggested from your profile. Saved when you search."}
         </p>
 
-        <form className="mt-5 space-y-5" onSubmit={handleSubmit} noValidate>
+        <form className="mt-5 space-y-5" onSubmit={handleSubmit} inert={resetting} aria-busy={resetting} noValidate>
           <div>
             <label htmlFor="job-keywords" className="text-sm font-medium text-slate-700">
               Job title or keywords
@@ -238,7 +261,7 @@ export default function JobSearch({ initialValues, hasSavedPreferences, onSearch
               aria-describedby={fieldErrors.location ? "location-error" : undefined}
               className={inputClass(Boolean(fieldErrors.location))}
             >
-              {!values.location && <option value="" disabled>Select a search region</option>}
+              {!values.location && <option value="" disabled>Choose a region</option>}
               {SEARCH_REGIONS.map(({ value, label }) => (
                 <option key={value} value={value}>{label}</option>
               ))}
@@ -305,7 +328,20 @@ export default function JobSearch({ initialValues, hasSavedPreferences, onSearch
           >
             {loading ? "Searching…" : "Search jobs"}
           </button>
+          <button
+            type="button"
+            disabled={loading || resetting}
+            onClick={resetPreferences}
+            className={`text-sm text-teal-700 underline disabled:opacity-60 ${focusRing}`}
+          >
+            {resetting ? "Resetting…" : "Reset search preferences"}
+          </button>
         </form>
+        {resetStatus === "error" && (
+          <p role="alert" className="mt-2 text-sm text-red-700">
+            Your search preferences couldn’t be reset. Select Reset search preferences to try again.
+          </p>
+        )}
       </section>
 
       <section aria-label="Job results" aria-busy={loading} className="min-w-0">

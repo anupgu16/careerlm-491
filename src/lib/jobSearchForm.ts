@@ -59,6 +59,8 @@ export const EMPTY_JOB_SEARCH_FORM: JobSearchFormValues = {
   usePortfolioForMatching: false,
 };
 
+export const RESET_JOB_SEARCH_FORM: JobSearchFormValues = { ...EMPTY_JOB_SEARCH_FORM, location: "" };
+
 function pickAllowed<T extends string>(
   value: unknown,
   options: ReadonlyArray<{ value: T }>,
