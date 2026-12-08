@@ -184,13 +184,40 @@ describe("JobSearch results states", () => {
     expect(onSearch).toHaveBeenCalledTimes(1);
   });
 
-  it("shows a clear empty state when nothing matches", async () => {
+  it.each([
+    { checked: [] },
+    { checked: ["Remote"] },
+    { checked: ["Remote", "Hybrid", "On-site"] },
+  ])("shows ordinary no-results guidance when remote jobs are eligible ($checked)", async ({ checked }) => {
     renderSearch(vi.fn(async (): Promise<JobSearchResult> => ({ ok: true, jobs: [] })));
 
+    for (const name of checked) {
+      await userEvent.click(screen.getByRole("checkbox", { name }));
+    }
     await userEvent.click(screen.getByRole("button", { name: "Search jobs" }));
 
     expect(await screen.findByRole("heading", { name: "No jobs found" })).toHaveFocus();
     expect(screen.getByText(/Try different keywords/)).toBeInTheDocument();
+  });
+
+  it.each([
+    { checked: ["Hybrid"] },
+    { checked: ["On-site"] },
+    { checked: ["Hybrid", "On-site"] },
+  ])("explains why the submitted work setup has no listings ($checked)", async ({ checked }) => {
+    renderSearch(vi.fn(async (): Promise<JobSearchResult> => ({ ok: true, jobs: [] })));
+    for (const name of checked) {
+      await userEvent.click(screen.getByRole("checkbox", { name }));
+    }
+
+    const submit = screen.getByRole("button", { name: "Search jobs" });
+    await userEvent.click(submit);
+    const guidance = await screen.findByText("This job feed only includes remote positions. Select Remote and search again.");
+
+    await userEvent.click(screen.getByRole("checkbox", { name: "Remote" }));
+    expect(guidance).toBeInTheDocument();
+    await userEvent.click(submit);
+    expect(await screen.findByText(/Try different keywords/)).toBeInTheDocument();
   });
 
   it("shows a service failure as an alert, then retries the same search", async () => {

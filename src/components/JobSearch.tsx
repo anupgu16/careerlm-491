@@ -99,6 +99,8 @@ export default function JobSearch({ initialValues, hasSavedPreferences, onSearch
   const locationRef = useRef<HTMLSelectElement>(null);
   const resultsHeadingRef = useRef<HTMLHeadingElement>(null);
   const loading = status.kind === "loading";
+  const submittedWorkplaces = lastSearch?.workplaceTypes ?? [];
+  const excludesRemote = submittedWorkplaces.length > 0 && !submittedWorkplaces.includes("remote");
 
   // Move focus to the results heading when a search finishes, so keyboard
   // and screen reader users land on the outcome.
@@ -378,7 +380,9 @@ export default function JobSearch({ initialValues, hasSavedPreferences, onSearch
               No jobs found
             </h2>
             <p className="mt-2 text-slate-600">
-              Try different keywords, a different search region, or fewer filters.
+              {excludesRemote
+                ? "This job feed only includes remote positions. Select Remote and search again."
+                : "Try different keywords, a different search region, or fewer filters."}
             </p>
           </div>
         ) : null}
