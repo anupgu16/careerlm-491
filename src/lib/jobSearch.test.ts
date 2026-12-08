@@ -3,6 +3,9 @@
 // SCRUM-265 / SCRUM-268 / SCRUM-164 — server-side job search tests.
 // The job provider is always a fake; no live Jobicy request is made.
 
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 import { AuthenticationRequiredError } from "@/lib/auth";
@@ -15,11 +18,13 @@ import {
   JobProviderUnavailableError,
 } from "@/lib/jobs/provider-errors";
 import { InMemoryCareerRepository } from "@/lib/persistence/in-memory-repository";
+import { JsonFileCareerRepository } from "@/lib/persistence/json-file-repository";
+import type { CareerRepository } from "@/lib/persistence/repository";
 import { createDefaultCareerDataService } from "@/lib/services";
 import { JobSearchContextRequiredError } from "@/lib/services/job-search-errors";
 
-import { JOB_RESULTS_LIMIT, loadJobSearchPage, runJobSearch } from "./jobSearch";
-import { readJobSearchForm, validateJobSearchForm } from "./jobSearchForm";
+import { JOB_RESULTS_LIMIT, loadJobSearchPage, resetJobSearchPreferences, runJobSearch } from "./jobSearch";
+import { readJobSearchForm, RESET_JOB_SEARCH_FORM, validateJobSearchForm } from "./jobSearchForm";
 
 const FORM = {
   keywords: "Software Engineer",
@@ -39,7 +44,7 @@ function fakeProvider(result: Awaited<ReturnType<JobProvider["searchJobs"]>> | E
   return { provider: { searchJobs } as unknown as JobProvider, searchJobs };
 }
 
-function serviceFor(userId: string | null, provider: JobProvider, repository = new InMemoryCareerRepository()) {
+function serviceFor(userId: string | null, provider: JobProvider, repository: CareerRepository = new InMemoryCareerRepository()) {
   return createDefaultCareerDataService({
     repository,
     currentUserProvider: { getCurrentUser: async () => (userId ? { id: userId } : null) },
@@ -173,6 +178,52 @@ describe("runJobSearch", () => {
 
     expect(await runJobSearch(service, FORM)).toMatchObject({ ok: false, kind: "signed-out" });
     expect(service.searchJobsForMe).not.toHaveBeenCalled();
+  });
+});
+
+describe("resetJobSearchPreferences", () => {
+  it("keeps the reset on reopening Jobs and isolates it from other career data and users", async ({ onTestFinished }) => {
+    const directory = await mkdtemp(join(tmpdir(), "careerlm-search-reset-"));
+    onTestFinished(() => rm(directory, { recursive: true, force: true }));
+    const file = join(directory, "career.json");
+    const { provider, searchJobs } = fakeProvider([]);
+    const reopen = (user: string) => serviceFor(user, provider, new JsonFileCareerRepository(file));
+    const user = reopen("user-a");
+    const other = reopen("user-b");
+    const profile = await user.saveMyProfile({ name: "Demo", targetRole: "Software Engineer" });
+    const questionnaire = await user.saveMyQuestionnaire({
+      targetRole: "Developer", experienceLevel: "beginner", existingSkills: ["SQL"],
+      learningStyle: "hands-on", weeklyHours: 8,
+    });
+    const resume = await user.saveMyResume({
+      normalizedText: "Software development experience", sections: { education: [], experience: [], skills: ["SQL"], projects: [] },
+    });
+    const roadmap = await user.createOrReplaceMyRoadmap({
+      title: "Developer roadmap", targetRole: "Developer", estimatedWeeks: 2,
+      milestones: [{ order: 1, title: "Learn SQL", description: "Build a database", estimatedHours: 8,
+        skills: ["SQL"], status: "completed" }],
+    });
+
+    await user.saveMyJobPreferences(readJobSearchForm(FORM));
+    const otherPrefs = await other.saveMyJobPreferences(readJobSearchForm({ ...FORM, location: "europe" }));
+    await resetJobSearchPreferences(user);
+
+    const returning = reopen("user-a");
+    expect((await loadJobSearchPage(returning)).initialValues).toEqual(RESET_JOB_SEARCH_FORM);
+    expect(await returning.getMyProfile()).toEqual(profile);
+    expect(await returning.getMyQuestionnaire()).toEqual(questionnaire);
+    expect(await returning.getMyResume()).toEqual(resume);
+    expect(await returning.getMyRoadmap()).toEqual(roadmap);
+    expect(await reopen("user-b").getMyJobPreferences()).toEqual(otherPrefs);
+    expect(searchJobs).not.toHaveBeenCalled();
+
+    await runJobSearch(returning, FORM);
+    expect((await loadJobSearchPage(reopen("user-a"))).initialValues).toEqual(readJobSearchForm(FORM));
+  });
+
+  it("requires a signed-in account", async () => {
+    const { provider } = fakeProvider([]);
+    await expect(resetJobSearchPreferences(serviceFor(null, provider))).rejects.toBeInstanceOf(AuthenticationRequiredError);
   });
 });
 

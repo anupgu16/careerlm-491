@@ -14,11 +14,13 @@ import {
 } from "@/lib/jobs/provider-errors";
 import {
   EMPTY_JOB_SEARCH_FORM,
+  RESET_JOB_SEARCH_FORM,
   readJobSearchForm,
   validateJobSearchForm,
   type JobSearchFieldErrors,
   type JobSearchFormValues,
 } from "@/lib/jobSearchForm";
+import { isResetJobPreferences } from "@/lib/persistence/job-preferences-validation";
 import type { CareerDataService } from "@/lib/services";
 import { JobSearchContextRequiredError } from "@/lib/services/job-search-errors";
 
@@ -113,6 +115,10 @@ function mapError(error: unknown): JobSearchResult {
   );
 }
 
+export async function resetJobSearchPreferences(service: Pick<CareerDataService, "saveMyJobPreferences">) {
+  await service.saveMyJobPreferences({ ...RESET_JOB_SEARCH_FORM, location: undefined });
+}
+
 export async function runJobSearch(
   service: JobSearchService,
   raw: unknown,
@@ -162,7 +168,9 @@ export async function loadJobSearchPage(
     if (saved) {
       return {
         hasSavedPreferences: true,
-        initialValues: readJobSearchForm({ ...saved, location: saved.location?.trim() || DEFAULT_SEARCH_REGION }),
+        initialValues: isResetJobPreferences(saved)
+          ? RESET_JOB_SEARCH_FORM
+          : readJobSearchForm({ ...saved, location: saved.location?.trim() || DEFAULT_SEARCH_REGION }),
       };
     }
   } catch {
